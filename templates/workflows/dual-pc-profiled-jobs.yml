@@ -1,0 +1,106 @@
+name: Dual-PC Profiled Jobs (GPU/Storage vs Fast-CPU/Light)
+
+on:
+  workflow_dispatch:
+    inputs:
+      total_items:
+        description: "Total work items to split across the two profiled runners"
+        required: true
+        default: "20"
+        type: string
+      run_label:
+        description: "Optional alphanumeric tag for this run"
+        required: false
+        default: "profiled-demo"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  heavy-gpu-storage:
+    name: Heavy / GPU & Storage Worker (pc-a)
+    if: github.event.repository.private == true
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    runs-on:
+      - self-hosted
+      - gpu
+      - storage
+    steps:
+      - name: Checkout repository (no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Run shard 0 on GPU/storage worker
+        shell: bash
+        env:
+          TOTAL_ITEMS: ${{ inputs.total_items }}
+          RUN_LABEL: ${{ inputs.run_label }}
+          SHARD_INDEX: "0"
+          TOTAL_SHARDS: "2"
+        run: |
+          set -euo pipefail
+          mkdir -p ".tmp-shard-output"
+          python3 examples/run_shard.py \
+            --total-items "${TOTAL_ITEMS}" \
+            --shard-index "${SHARD_INDEX}" \
+            --total-shards "${TOTAL_SHARDS}" \
+            --run-label "${RUN_LABEL}" \
+            --output ".tmp-shard-output/shard-0-pc-a.json"
+
+      - name: Clean temporary shard output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ".tmp-shard-output"
+
+  fast-light-cpu:
+    name: Fast-CPU & Light Worker (pc-b, disk-constrained)
+    if: github.event.repository.private == true
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    runs-on:
+      - self-hosted
+      - fast-cpu
+      - light
+    steps:
+      - name: Checkout repository (no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Run unit tests and shard 1 on fast-cpu worker
+        shell: bash
+        env:
+          TOTAL_ITEMS: ${{ inputs.total_items }}
+          RUN_LABEL: ${{ inputs.run_label }}
+          SHARD_INDEX: "1"
+          TOTAL_SHARDS: "2"
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          mkdir -p ".tmp-shard-output"
+          python3 examples/run_shard.py \
+            --total-items "${TOTAL_ITEMS}" \
+            --shard-index "${SHARD_INDEX}" \
+            --total-shards "${TOTAL_SHARDS}" \
+            --run-label "${RUN_LABEL}" \
+            --output ".tmp-shard-output/shard-1-pc-b.json"
+
+      - name: Post-job workspace cleanup (mandatory for tight disk budget)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ".tmp-shard-output" ".pytest_cache"
+          find . -type d -name "__pycache__" -prune -exec rm -rf {} + 2>/dev/null || true

@@ -1,0 +1,23 @@
+{
+  "profile_id": "pc-a",
+  "model": "ASUS TUF Gaming FX505GM",
+  "role": "GPU & Storage Worker",
+  "hardware": {
+    "cpu": "Intel Core i7-8750H @ 2.20 GHz",
+    "ram_gb": 16,
+    "ram_speed_mts": 2667,
+    "gpu": "NVIDIA GeForce GTX 1060 (6 GB VRAM)",
+    "storage_total_tb": 1.14,
+    "storage_free_approx_gb": 560
+  },
+  "runner": {
+    "labels": ["pc-a", "gpu", "storage", "heavy", "experiment"],
+    "recommended_concurrency": "1-2",
+    "ephemeral_recommended": true,
+    "notes": "Preferred node for GPU experiments, Docker/WSL2, Lean 4.37.1 cache, LaTeX builds, and large datasets."
+  },
+  "constraints": {
+    "rattle_direct_build_supported": false,
+    "rattle_note": "Rattle direct builds typically require ~32 GiB RAM; keep this 16 GB node focused on Python and Lean 4.37.1 workloads."
+  }
+}

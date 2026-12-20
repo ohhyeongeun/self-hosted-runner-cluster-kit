@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for examples/run_shard.py and workflow template security checks."""
+"""Unit tests for examples/run_shard.py, hardware profiles, and workflow template security checks."""
 
 from __future__ import annotations
 
@@ -17,7 +17,9 @@ sys.path.insert(0, str(REPO_ROOT / "examples"))
 import run_shard  # noqa: E402
 
 WORKFLOW_DIR = REPO_ROOT / "templates" / "workflows"
+PROFILES_DIR = REPO_ROOT / "profiles"
 EXPECTED_WORKFLOWS = {
+    "dual-pc-profiled-jobs.yml",
     "parallel-jobs.yml",
     "runner-healthcheck.yml",
     "rattle-shard-check.yml",
@@ -25,6 +27,7 @@ EXPECTED_WORKFLOWS = {
 PINNED_ACTION_RE = re.compile(r"uses:\s+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([0-9a-f]{40})\b")
 ANY_USES_RE = re.compile(r"^\s*-?\s*uses:\s+(\S+)", re.MULTILINE)
 UNSAFE_RUN_INTERPOLATION_RE = re.compile(r"\$\{\{\s*(inputs|matrix)\.")
+FORBIDDEN_PROFILE_KEYS = {"device_id", "product_id", "hostname", "serial", "mac_address"}
 
 
 def extract_run_blocks(text: str) -> list[str]:
@@ -120,6 +123,30 @@ class TestRunShard(unittest.TestCase):
             self.assertEqual(len(data["items_sha256"]), 64)
 
 
+class TestHardwareProfiles(unittest.TestCase):
+    def test_profiles_are_valid_and_sanitized(self) -> None:
+        pc_a = json.loads((PROFILES_DIR / "pc-a-fx505gm.json").read_text(encoding="utf-8"))
+        pc_b = json.loads((PROFILES_DIR / "pc-b-samsung-950qed.json").read_text(encoding="utf-8"))
+
+        for prof in (pc_a, pc_b):
+            keys_lower = {k.lower() for k in prof.keys()}
+            self.assertFalse(keys_lower & FORBIDDEN_PROFILE_KEYS)
+            self.assertFalse(prof["constraints"]["rattle_direct_build_supported"])
+
+        self.assertEqual(pc_a["profile_id"], "pc-a")
+        self.assertEqual(
+            set(pc_a["runner"]["labels"]),
+            {"pc-a", "gpu", "storage", "heavy", "experiment"},
+        )
+        self.assertEqual(pc_b["profile_id"], "pc-b")
+        self.assertEqual(
+            set(pc_b["runner"]["labels"]),
+            {"pc-b", "cpu", "fast-cpu", "light", "experiment"},
+        )
+        self.assertTrue(pc_b["runner"]["ephemeral_mandatory"])
+        self.assertTrue(pc_b["runner"]["post_job_cleanup_required"])
+
+
 class TestWorkflowSecurityTemplates(unittest.TestCase):
     def test_expected_templates_exist(self) -> None:
         found = {p.name for p in WORKFLOW_DIR.glob("*.yml")}
@@ -130,7 +157,7 @@ class TestWorkflowSecurityTemplates(unittest.TestCase):
 
     def test_all_templates_follow_hardening_rules(self) -> None:
         templates = sorted(WORKFLOW_DIR.glob("*.yml"))
-        self.assertGreaterEqual(len(templates), 3)
+        self.assertGreaterEqual(len(templates), 4)
 
         for wf in templates:
             content = wf.read_text(encoding="utf-8")
@@ -167,6 +194,13 @@ class TestWorkflowSecurityTemplates(unittest.TestCase):
         content = (WORKFLOW_DIR / "rattle-shard-check.yml").read_text(encoding="utf-8")
         for label in ("self-hosted", "linux", "x64", "rattle"):
             self.assertIn(f"- {label}", content)
+
+    def test_profiled_template_routes_gpu_and_light_workers(self) -> None:
+        content = (WORKFLOW_DIR / "dual-pc-profiled-jobs.yml").read_text(encoding="utf-8")
+        for label in ("gpu", "storage", "fast-cpu", "light"):
+            self.assertIn(f"- {label}", content)
+        self.assertIn("if: always()", content)
+        self.assertIn("rm -rf", content)
 
 
 if __name__ == "__main__":

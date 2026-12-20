@@ -1,0 +1,26 @@
+{
+  "profile_id": "pc-b",
+  "model": "Samsung 950QED",
+  "role": "Fast-CPU & Disk-Constrained Worker",
+  "hardware": {
+    "cpu": "12th Gen Intel Core i5-1240P @ 1.70 GHz",
+    "ram_gb": 16,
+    "ram_speed_mts": 5200,
+    "gpu": "Intel Iris Xe (integrated)",
+    "storage_total_gb": 238,
+    "storage_free_approx_gb": 35
+  },
+  "runner": {
+    "labels": ["pc-b", "cpu", "fast-cpu", "light", "experiment"],
+    "recommended_concurrency": "1",
+    "ephemeral_mandatory": true,
+    "post_job_cleanup_required": true,
+    "avoid_large_caches_and_docker": true,
+    "notes": "Preferred node for fast parallel Python unit tests, numeric scripts, and Lean verification without heavy caches."
+  },
+  "constraints": {
+    "tight_disk_budget": true,
+    "rattle_direct_build_supported": false,
+    "rattle_note": "Rattle direct builds typically require ~32 GiB RAM; keep this 16 GB node focused on Python and Lean 4.37.1 workloads."
+  }
+}
