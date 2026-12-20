@@ -1,0 +1,88 @@
+name: Parallel Jobs (Self-Hosted Dual-PC Template)
+
+on:
+  workflow_dispatch:
+    inputs:
+      total_items:
+        description: "Total number of work items to split across shards"
+        required: true
+        default: "20"
+        type: string
+      pool_mode:
+        description: "Runner targeting mode: dedicated (pc-a/pc-b) or shared (experiment)"
+        required: true
+        default: "dedicated"
+        type: choice
+        options:
+          - dedicated
+          - shared
+      run_label:
+        description: "Optional alphanumeric tag for this run"
+        required: false
+        default: "demo"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  run-shards:
+    name: Shard ${{ matrix.shard_index }} (${{ matrix.runner_label }})
+    if: github.event.repository.private == true
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard_index: 0
+            runner_label: pc-a
+          - shard_index: 1
+            runner_label: pc-b
+    runs-on:
+      - self-hosted
+      - ${{ inputs.pool_mode == 'shared' && 'experiment' || matrix.runner_label }}
+    steps:
+      - name: Checkout repository (no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Prepare clean workspace output directory
+        shell: bash
+        env:
+          RUNNER_LABEL: ${{ matrix.runner_label }}
+          POOL_MODE: ${{ inputs.pool_mode }}
+        run: |
+          set -euo pipefail
+          rm -rf ".tmp-shard-output"
+          mkdir -p ".tmp-shard-output"
+          printf 'Runner label: %s | Pool mode: %s\n' "${RUNNER_LABEL}" "${POOL_MODE}"
+
+      - name: Execute deterministic shard
+        shell: bash
+        env:
+          TOTAL_ITEMS: ${{ inputs.total_items }}
+          RUN_LABEL: ${{ inputs.run_label }}
+          SHARD_INDEX: ${{ matrix.shard_index }}
+          TOTAL_SHARDS: "2"
+        run: |
+          set -euo pipefail
+          python3 examples/run_shard.py \
+            --total-items "${TOTAL_ITEMS}" \
+            --shard-index "${SHARD_INDEX}" \
+            --total-shards "${TOTAL_SHARDS}" \
+            --run-label "${RUN_LABEL}" \
+            --output ".tmp-shard-output/shard-${SHARD_INDEX}.json"
+
+      - name: Clean up temporary shard output
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ".tmp-shard-output"

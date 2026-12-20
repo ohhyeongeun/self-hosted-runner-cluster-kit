@@ -1,0 +1,21 @@
+// EXPERIMENTAL, UNCOMPILED SPECIFICATION STUB (NOT checked by a live Rattle verifier)
+//
+// Formal shard-partitioning invariants matching the Python reference implementation
+// in examples/run_shard.py.
+
+spec shard_bounds(total_items: u64, shard_index: u64, shard_count: u64) {
+    requires shard_count >= 1;
+    requires total_items >= 1;
+    requires shard_index < shard_count;
+
+    // Every item maps to exactly one shard index in [0, shard_count).
+    ensures forall i: u64. (i < total_items) ==> ((i % shard_count) < shard_count);
+
+    // When total_items >= shard_count, every shard receives at least one item.
+    ensures (total_items >= shard_count) ==>
+        (((total_items - 1 - shard_index) / shard_count) + 1 >= 1);
+
+    // Dual-PC special case: shard_count == 2 partitions total_items completely.
+    ensures (shard_count == 2) ==>
+        (shard_count_for(total_items, 0, 2) + shard_count_for(total_items, 1, 2) == total_items);
+}

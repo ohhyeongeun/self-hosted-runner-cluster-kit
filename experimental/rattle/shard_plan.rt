@@ -1,0 +1,35 @@
+// EXPERIMENTAL, UNCOMPILED REFERENCE STUB (NOT checked by a live Rattle compiler)
+//
+// Models deterministic round-robin shard partitioning invariants for dual-PC
+// (or N-node) runner clusters:
+//   1. shard_count >= 1
+//   2. 0 <= shard_index < shard_count
+//   3. Disjoint coverage: every item belongs to exactly one shard (item % shard_count)
+//   4. Non-empty partition when total_items >= shard_count
+//
+// For runnable, tested execution on Linux & Windows PCs, use:
+//   examples/run_shard.py
+
+fn shard_owner(item_index: u64, shard_count: u64) -> u64 {
+    // Precondition: shard_count >= 1
+    // Postcondition: result < shard_count
+    item_index % shard_count
+}
+
+fn shard_count_for(total_items: u64, shard_index: u64, shard_count: u64) -> u64 {
+    // Precondition: shard_count >= 1 && shard_index < shard_count
+    if total_items <= shard_index {
+        0
+    } else {
+        ((total_items - 1 - shard_index) / shard_count) + 1
+    }
+}
+
+fn main() -> u64 {
+    let total_items: u64 = 20;
+    let shard_count: u64 = 2;
+    let c0 = shard_count_for(total_items, 0, shard_count);
+    let c1 = shard_count_for(total_items, 1, shard_count);
+    // Expected invariant: c0 + c1 == total_items (10 + 10 == 20)
+    c0 + c1
+}

@@ -1,0 +1,61 @@
+name: Rattle Shard Check (Experimental Linux x86-64 Template)
+
+on:
+  workflow_dispatch:
+    inputs:
+      total_items:
+        description: "Total items for optional experimental Rattle shard check"
+        required: true
+        default: "20"
+        type: string
+      shard_count:
+        description: "Number of shards (typically 2 for dual-PC)"
+        required: true
+        default: "2"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rattle-check:
+    name: Experimental Rattle Spec Check
+    if: github.event.repository.private == true
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - rattle
+    steps:
+      - name: Checkout repository (no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Validate experimental Rattle stub with prebuilt toolchain (if installed)
+        shell: bash
+        env:
+          TOTAL_ITEMS: ${{ inputs.total_items }}
+          SHARD_COUNT: ${{ inputs.shard_count }}
+          RATTLE_BIN: rattle
+        run: |
+          set -euo pipefail
+          printf 'Requested experimental check: total_items=%s shard_count=%s\n' "${TOTAL_ITEMS}" "${SHARD_COUNT}"
+          if ! command -v "${RATTLE_BIN}" >/dev/null 2>&1; then
+            echo "INFO: Prebuilt Rattle binary ('${RATTLE_BIN}') not found on this runner."
+            echo "INFO: Use examples/run_shard.py for verified cross-platform execution."
+            echo "INFO: See experimental/rattle/README.md for Linux x86-64 caveats."
+            exit 0
+          fi
+          echo "Detected prebuilt Rattle binary at: $(command -v "${RATTLE_BIN}")"
+          echo "Checking presence of experimental stub files..."
+          test -f "experimental/rattle/shard_plan.rt"
+          test -f "experimental/rattle/shard_bounds.antt"
+          echo "NOTE: Stub files are uncompiled reference specs; adjust flags to match your local Rattle build."

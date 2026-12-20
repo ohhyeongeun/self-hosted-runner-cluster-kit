@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.tmp-shard-output/
+_work/
+actions-runner/
+actions-runner-*.tar.gz
+actions-runner-*.zip
+.runner
+.credentials
+.credentials_rsaparams
+.env
+*.token
